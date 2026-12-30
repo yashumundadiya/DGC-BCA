@@ -1,0 +1,490 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'yashumundadiya@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+    function isActiveUser() {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus == 'ACTIVE';
+    }
+    function isMaterialPublished(materialId) {
+      return exists(/databases/$(database)/documents/materials/$(materialId)) &&
+             get(/databases/$(database)/documents/materials/$(materialId)).data.published == true;
+    }
+    function isSafeOptionalUrl(val, maxLen) {
+      return val is string && val.size() <= maxLen &&
+             (val.size() == 0 || val.matches('^https://.*'));
+    }
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+    function isQueryOwner(queryId) {
+      return exists(/databases/$(database)/documents/studentQueries/$(queryId)) &&
+             get(/databases/$(database)/documents/studentQueries/$(queryId)).data.studentUid == request.auth.uid;
+    }
+    function hasSafeAttachmentFields(data, maxBytes) {
+      return isOptString(data, 'attachmentName', 160) &&
+             (!('attachmentUrl' in data) || isSafeOptionalUrl(data.attachmentUrl, 1000)) &&
+             isOptString(data, 'attachmentStoragePath', 500) &&
+             isOptString(data, 'attachmentFileType', 16) &&
+             isOptString(data, 'attachmentMimeType', 160) &&
+             (!('attachmentSizeBytes' in data) || (data.attachmentSizeBytes is int && data.attachmentSizeBytes >= 0 && data.attachmentSizeBytes <= maxBytes));
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidUser(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             isOptString(data, 'photoUrl', 600) &&
+             data.role in ['STUDENT', 'ADMIN'] &&
+             data.accountStatus in ['ACTIVE', 'BLOCKED', 'SUSPENDED'] &&
+             isOptString(data, 'statusReason', 300) &&
+             data.downloadCount is int && data.downloadCount >= 0 &&
+             data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32 &&
+             isOptString(data, 'deviceModel', 120) &&
+             data.lastLoginAt is timestamp && data.lastLoginAt <= request.time &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMaterial(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160 &&
+             !data.fileName.matches('.*\\.\\..*') &&
+             isOptString(data, 'description', 1000) &&
+             data.fileType in ['PDF', 'JPG', 'JPEG', 'PNG', 'WEBP', 'ZIP', 'DOC', 'DOCX', 'PPT', 'PPTX'] &&
+             data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 160 &&
+             data.semester is int && data.semester >= 1 && data.semester <= 6 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 100 &&
+             isOptString(data, 'academicYear', 32) &&
+             isOptString(data, 'folderId', 128) &&
+             data.fileSizeBytes is int && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 524288000 &&
+             data.storageMode in ['FIRESTORE_CHUNKS', 'FIREBASE_STORAGE', 'EXTERNAL_URL'] &&
+             isOptString(data, 'storagePath', 500) &&
+             data.chunkCount is int && data.chunkCount >= 0 && data.chunkCount <= 30 &&
+             (!( 'externalUrl' in data ) || isSafeOptionalUrl(data.externalUrl, 1000)) &&
+             data.published is bool &&
+             data.downloadCount is int && data.downloadCount >= 0 &&
+             data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 128 &&
+             isOptString(data, 'uploadDateLabel', 40) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUploadHistory(data) {
+      return data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.fileType in ['PDF', 'JPG', 'JPEG', 'PNG', 'WEBP', 'ZIP', 'DOC', 'DOCX', 'PPT', 'PPTX'] &&
+             data.fileSizeBytes is int && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 524288000 &&
+             data.bytesUploaded is int && data.bytesUploaded >= 0 && data.bytesUploaded <= 524288000 &&
+             data.semester is int && data.semester >= 1 && data.semester <= 6 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 100 &&
+             data.status in ['COMPLETED', 'FAILED', 'CANCELLED', 'PAUSED'] &&
+             data.storageMode in ['FIRESTORE_CHUNKS', 'FIREBASE_STORAGE', 'EXTERNAL_URL'] &&
+             isOptString(data, 'errorMessage', 500) &&
+             data.uploadedBy == 'yashumundadiya@gmail.com' &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidChunk(data) {
+      return data.index is int && data.index >= 0 && data.index <= 30 &&
+             data.dataBase64 is string && data.dataBase64.size() >= 1 && data.dataBase64.size() <= 600000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidFolder(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.semester is int && data.semester >= 1 && data.semester <= 6 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 100 &&
+             isOptString(data, 'subject', 120) &&
+             isOptString(data, 'description', 500) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCategory(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             isOptString(data, 'description', 300) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidNotification(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 2000 &&
+             data.semester is int && data.semester >= 0 && data.semester <= 6 &&
+             isOptString(data, 'category', 100) &&
+             isOptString(data, 'materialId', 128) &&
+             data.type in ['CONTENT', 'SYLLABUS', 'UPDATE', 'ANNOUNCEMENT', 'EXAM', 'IMPORTANT', 'MAINTENANCE', 'QUERY_REPLY'] &&
+             (!('targetType' in data) || data.targetType in ['ALL', 'SEMESTERS', 'USER']) &&
+             (!('targetSemesters' in data) || (data.targetSemesters is list && data.targetSemesters.size() <= 6)) &&
+             isOptString(data, 'targetUserId', 128) &&
+             isOptString(data, 'targetUserEmail', 160) &&
+             isOptString(data, 'queryId', 128) &&
+             (!('isImportant' in data) || data.isImportant is bool) &&
+             (!('published' in data) || data.published is bool) &&
+             (!('scheduledAt' in data) || data.scheduledAt == null || data.scheduledAt is timestamp) &&
+             isOptString(data, 'publishedBy', 120) &&
+             hasSafeAttachmentFields(data, 524288000) &&
+             (!('readCount' in data) || (data.readCount is int && data.readCount >= 0)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidStudentQuery(data) {
+      return data.queryCode is string && data.queryCode.size() >= 4 && data.queryCode.size() <= 32 &&
+             data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+             data.studentEmail is string && data.studentEmail.size() >= 3 && data.studentEmail.size() <= 160 &&
+             data.semester is int && data.semester >= 0 && data.semester <= 6 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 160 &&
+             data.message is string && data.message.size() >= 5 && data.message.size() <= 2000 &&
+             data.status in ['NEW', 'IN_PROGRESS', 'REPLIED', 'RESOLVED'] &&
+             hasSafeAttachmentFields(data, 26214400) &&
+             data.replyCount is int && data.replyCount >= 0 &&
+             isOptString(data, 'lastReplyText', 300) &&
+             isOptString(data, 'lastReplyBy', 120) &&
+             (!('lastReplyAt' in data) || data.lastReplyAt == null || data.lastReplyAt is timestamp) &&
+             data.hasUnreadStudentReply is bool &&
+             data.hasUnreadAdminMessage is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidQueryMessage(data) {
+      return data.queryId is string && data.queryId.size() >= 1 && data.queryId.size() <= 128 &&
+             data.senderUid is string && data.senderUid == request.auth.uid &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120 &&
+             data.senderEmail is string && data.senderEmail.size() >= 3 && data.senderEmail.size() <= 160 &&
+             data.senderRole in ['STUDENT', 'ADMIN'] &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
+             hasSafeAttachmentFields(data, 26214400) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidLoginLog(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120 &&
+             data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 160 &&
+             data.loginStatus in ['SUCCESS', 'BLOCKED_ATTEMPT', 'SUSPENDED_ATTEMPT'] &&
+             data.deviceInfo is string && data.deviceInfo.size() >= 1 && data.deviceInfo.size() <= 160 &&
+             data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32 &&
+             data.loginAt is timestamp && data.loginAt <= request.time;
+    }
+
+    function isValidBlockingAudit(data) {
+      return data.targetUserId is string && data.targetUserId.size() >= 1 && data.targetUserId.size() <= 128 &&
+             data.targetEmail is string && data.targetEmail.size() >= 3 && data.targetEmail.size() <= 160 &&
+             data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 120 &&
+             data.action in ['BLOCK', 'SUSPEND', 'UNBLOCK'] &&
+             isOptString(data, 'reason', 400) &&
+             data.previousStatus in ['ACTIVE', 'BLOCKED', 'SUSPENDED'] &&
+             data.newStatus in ['ACTIVE', 'BLOCKED', 'SUSPENDED'] &&
+             data.adminEmail == 'yashumundadiya@gmail.com' &&
+             data.performedAt is timestamp && data.performedAt <= request.time;
+    }
+
+    function isValidAppConfig(data) {
+      return data.latestVersion is string && data.latestVersion.size() >= 1 && data.latestVersion.size() <= 32 &&
+             data.minSupportedVersion is string && data.minSupportedVersion.size() >= 1 && data.minSupportedVersion.size() <= 32 &&
+             isOptString(data, 'releaseDateLabel', 40) &&
+             isOptString(data, 'updateTitle', 120) &&
+             isOptString(data, 'updateDescription', 1000) &&
+             isOptString(data, 'releaseNotes', 2000) &&
+             data.mandatoryUpdate is bool &&
+             (!( 'updateUrl' in data ) || isSafeOptionalUrl(data.updateUrl, 600)) &&
+             data.maintenanceMode is bool &&
+             isOptString(data, 'maintenanceMessage', 800) &&
+             isOptString(data, 'maintenanceEta', 120) &&
+             data.adMobEnabled is bool &&
+             (!('adSenseEnabled' in data) || data.adSenseEnabled is bool) &&
+             isOptString(data, 'updatedBy', 160) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUpdateHistory(data) {
+      return data.versionNumber is string && data.versionNumber.size() >= 1 && data.versionNumber.size() <= 32 &&
+             data.minSupportedVersion is string && data.minSupportedVersion.size() >= 1 && data.minSupportedVersion.size() <= 32 &&
+             isOptString(data, 'releaseDateLabel', 40) &&
+             isOptString(data, 'description', 1000) &&
+             isOptString(data, 'releaseNotes', 2000) &&
+             data.mandatory is bool &&
+             (!( 'updateUrl' in data ) || isSafeOptionalUrl(data.updateUrl, 600)) &&
+             data.publishedBy == 'yashumundadiya@gmail.com' &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || (isSignedIn() && request.auth.uid == userId));
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'email', 'role', 'accountStatus', 'downloadCount', 'appVersion', 'lastLoginAt', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'role', 'accountStatus', 'statusReason', 'downloadCount', 'appVersion', 'deviceModel', 'lastLoginAt', 'createdAt', 'updatedAt']) &&
+                       isValidUser(incoming()) &&
+                       (isAdmin() || (incoming().role == 'STUDENT' && incoming().accountStatus == 'ACTIVE' && incoming().downloadCount == 0));
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUser(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'role', 'accountStatus', 'statusReason', 'downloadCount', 'appVersion', 'deviceModel', 'lastLoginAt', 'createdAt', 'updatedAt']) &&
+                       (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'accountStatus', 'statusReason', 'role', 'appVersion', 'deviceModel', 'lastLoginAt', 'downloadCount', 'updatedAt'])) ||
+                         (request.auth.uid == userId &&
+                          existing().accountStatus == 'ACTIVE' &&
+                          incoming().role == existing().role &&
+                          incoming().accountStatus == existing().accountStatus &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'appVersion', 'deviceModel', 'lastLoginAt', 'downloadCount', 'updatedAt']) &&
+                          (incoming().downloadCount == existing().downloadCount || incoming().downloadCount == existing().downloadCount + 1))
+                       );
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      match /readNotifications/{notifId} {
+        allow get, delete: if isSignedIn() && isValidId(userId) && isValidId(notifId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+        allow create, update: if isSignedIn() &&
+                                 isValidId(userId) &&
+                                 isValidId(notifId) &&
+                                 request.auth.uid == userId &&
+                                 incoming().keys().hasAll(['notifId', 'readAt']) &&
+                                 incoming().keys().hasOnly(['notifId', 'readAt']) &&
+                                 incoming().notifId == notifId &&
+                                 incoming().readAt is timestamp && incoming().readAt <= request.time;
+      }
+
+      // Private individual notifications & query reply alerts (isolated per student)
+      match /personalNotifications/{notifId} {
+        allow get, list: if isAdmin() || (isSignedIn() && isValidId(userId) && request.auth.uid == userId);
+        allow create: if isAdmin() &&
+                         isValidId(userId) &&
+                         isValidId(notifId) &&
+                         incoming().keys().hasAll(['title', 'message', 'semester', 'type', 'createdAt']) &&
+                         incoming().keys().hasOnly(['title', 'message', 'semester', 'category', 'materialId', 'type', 'targetType', 'targetSemesters', 'targetUserId', 'targetUserEmail', 'queryId', 'isImportant', 'published', 'scheduledAt', 'publishedBy', 'attachmentName', 'attachmentUrl', 'attachmentStoragePath', 'attachmentFileType', 'attachmentMimeType', 'attachmentSizeBytes', 'readCount', 'createdAt']) &&
+                         isValidNotification(incoming());
+        allow update: if isAdmin() &&
+                         isValidId(userId) &&
+                         isValidId(notifId) &&
+                         isValidNotification(incoming());
+        allow delete: if isAdmin() && isValidId(userId) && isValidId(notifId);
+      }
+    }
+
+    match /materials/{materialId} {
+      allow get: if isValidId(materialId) && (isAdmin() || (isActiveUser() && existing().published == true));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.published == true);
+
+      allow create: if isAdmin() &&
+                       isValidId(materialId) &&
+                       incoming().keys().hasAll(['title', 'fileName', 'fileType', 'mimeType', 'semester', 'subject', 'category', 'fileSizeBytes', 'storageMode', 'chunkCount', 'published', 'downloadCount', 'uploadedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'fileName', 'description', 'fileType', 'mimeType', 'semester', 'subject', 'category', 'academicYear', 'folderId', 'fileSizeBytes', 'storageMode', 'storagePath', 'chunkCount', 'externalUrl', 'published', 'downloadCount', 'uploadedBy', 'uploadDateLabel', 'createdAt', 'updatedAt']) &&
+                       incoming().uploadedBy == request.auth.uid &&
+                       isValidMaterial(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(materialId) &&
+                       isValidMaterial(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().uploadedBy == existing().uploadedBy &&
+                       incoming().keys().hasOnly(['title', 'fileName', 'description', 'fileType', 'mimeType', 'semester', 'subject', 'category', 'academicYear', 'folderId', 'fileSizeBytes', 'storageMode', 'storagePath', 'chunkCount', 'externalUrl', 'published', 'downloadCount', 'uploadedBy', 'uploadDateLabel', 'createdAt', 'updatedAt']) &&
+                       (
+                         isAdmin() ||
+                         (isActiveUser() &&
+                          existing().published == true &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['downloadCount']) &&
+                          incoming().downloadCount == existing().downloadCount + 1)
+                       );
+
+      allow delete: if isAdmin() && isValidId(materialId);
+
+      match /chunks/{chunkId} {
+        allow get: if isValidId(materialId) && isValidId(chunkId) &&
+                      (isAdmin() || (isActiveUser() && isMaterialPublished(materialId)));
+        allow list: if isAdmin() && isValidId(materialId);
+        allow create, update: if isAdmin() &&
+                                 isValidId(materialId) &&
+                                 isValidId(chunkId) &&
+                                 incoming().keys().hasAll(['index', 'dataBase64', 'createdAt']) &&
+                                 incoming().keys().hasOnly(['index', 'dataBase64', 'createdAt']) &&
+                                 isValidChunk(incoming());
+        allow delete: if isAdmin() && isValidId(materialId) && isValidId(chunkId);
+      }
+    }
+
+    match /uploadHistory/{uploadId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin() &&
+                               isValidId(uploadId) &&
+                               incoming().keys().hasAll(['fileName', 'title', 'fileType', 'fileSizeBytes', 'bytesUploaded', 'semester', 'subject', 'category', 'status', 'storageMode', 'uploadedBy', 'createdAt']) &&
+                               incoming().keys().hasOnly(['fileName', 'title', 'fileType', 'fileSizeBytes', 'bytesUploaded', 'semester', 'subject', 'category', 'status', 'storageMode', 'errorMessage', 'uploadedBy', 'createdAt']) &&
+                               isValidUploadHistory(incoming());
+      allow delete: if isAdmin() && isValidId(uploadId);
+    }
+
+    match /folders/{folderId} {
+      allow get: if isValidId(folderId) && (isAdmin() || isActiveUser());
+      allow list: if isSignedIn();
+      allow create: if isAdmin() &&
+                       isValidId(folderId) &&
+                       incoming().keys().hasAll(['name', 'semester', 'category', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'semester', 'category', 'subject', 'description', 'createdAt', 'updatedAt']) &&
+                       isValidFolder(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(folderId) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().keys().hasOnly(['name', 'semester', 'category', 'subject', 'description', 'createdAt', 'updatedAt']) &&
+                       isValidFolder(incoming());
+      allow delete: if isAdmin() && isValidId(folderId);
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (isAdmin() || isActiveUser());
+      allow list: if isSignedIn();
+      allow create, update: if isAdmin() &&
+                               isValidId(categoryId) &&
+                               incoming().keys().hasAll(['name', 'sortOrder', 'createdAt']) &&
+                               incoming().keys().hasOnly(['name', 'description', 'sortOrder', 'createdAt']) &&
+                               isValidCategory(incoming());
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && (isAdmin() || isActiveUser());
+      allow list: if isSignedIn();
+      allow create: if isAdmin() &&
+                       isValidId(notifId) &&
+                       incoming().keys().hasAll(['title', 'message', 'semester', 'type', 'createdAt']) &&
+                       incoming().keys().hasOnly(['title', 'message', 'semester', 'category', 'materialId', 'type', 'targetType', 'targetSemesters', 'targetUserId', 'targetUserEmail', 'queryId', 'isImportant', 'published', 'scheduledAt', 'publishedBy', 'attachmentName', 'attachmentUrl', 'attachmentStoragePath', 'attachmentFileType', 'attachmentMimeType', 'attachmentSizeBytes', 'readCount', 'createdAt']) &&
+                       isValidNotification(incoming());
+      allow update: if isValidId(notifId) && (
+                       (isAdmin() &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().keys().hasOnly(['title', 'message', 'semester', 'category', 'materialId', 'type', 'targetType', 'targetSemesters', 'targetUserId', 'targetUserEmail', 'queryId', 'isImportant', 'published', 'scheduledAt', 'publishedBy', 'attachmentName', 'attachmentUrl', 'attachmentStoragePath', 'attachmentFileType', 'attachmentMimeType', 'attachmentSizeBytes', 'readCount', 'createdAt']) &&
+                        isValidNotification(incoming())) ||
+                       (isActiveUser() &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['readCount']) &&
+                        ((!('readCount' in existing()) && incoming().readCount == 1) ||
+                         (('readCount' in existing()) && incoming().readCount == existing().readCount + 1)))
+                     );
+      allow delete: if isAdmin() && isValidId(notifId);
+    }
+
+    match /studentQueries/{queryId} {
+      allow get: if isValidId(queryId) && (isAdmin() || (isActiveUser() && existing().studentUid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+      allow create: if isActiveUser() &&
+                       isValidId(queryId) &&
+                       incoming().keys().hasAll(['queryCode', 'studentUid', 'studentName', 'studentEmail', 'semester', 'category', 'subject', 'message', 'status', 'replyCount', 'hasUnreadStudentReply', 'hasUnreadAdminMessage', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['queryCode', 'studentUid', 'studentName', 'studentEmail', 'semester', 'category', 'subject', 'message', 'status', 'attachmentName', 'attachmentUrl', 'attachmentStoragePath', 'attachmentFileType', 'attachmentMimeType', 'attachmentSizeBytes', 'replyCount', 'lastReplyText', 'lastReplyBy', 'lastReplyAt', 'hasUnreadStudentReply', 'hasUnreadAdminMessage', 'createdAt', 'updatedAt']) &&
+                       incoming().studentUid == request.auth.uid &&
+                       incoming().status == 'NEW' &&
+                       incoming().replyCount == 0 &&
+                       incoming().hasUnreadStudentReply == false &&
+                       incoming().hasUnreadAdminMessage == true &&
+                       isValidStudentQuery(incoming());
+      allow update: if isValidId(queryId) &&
+                       isValidStudentQuery(incoming()) &&
+                       incoming().studentUid == existing().studentUid &&
+                       incoming().queryCode == existing().queryCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().keys().hasOnly(['queryCode', 'studentUid', 'studentName', 'studentEmail', 'semester', 'category', 'subject', 'message', 'status', 'attachmentName', 'attachmentUrl', 'attachmentStoragePath', 'attachmentFileType', 'attachmentMimeType', 'attachmentSizeBytes', 'replyCount', 'lastReplyText', 'lastReplyBy', 'lastReplyAt', 'hasUnreadStudentReply', 'hasUnreadAdminMessage', 'createdAt', 'updatedAt']) &&
+                       (
+                         isAdmin() ||
+                         (isActiveUser() &&
+                          existing().studentUid == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['hasUnreadStudentReply', 'hasUnreadAdminMessage', 'lastReplyText', 'lastReplyBy', 'lastReplyAt', 'replyCount', 'status', 'updatedAt']) &&
+                          (incoming().replyCount == existing().replyCount || incoming().replyCount == existing().replyCount + 1) &&
+                          (incoming().status == existing().status || incoming().status == 'NEW' || incoming().status == 'IN_PROGRESS'))
+                       );
+      allow delete: if isAdmin() && isValidId(queryId);
+
+      match /messages/{messageId} {
+        allow get, list: if isValidId(queryId) && (isAdmin() || (isActiveUser() && isQueryOwner(queryId)));
+        allow create: if isValidId(queryId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll(['queryId', 'senderUid', 'senderName', 'senderEmail', 'senderRole', 'body', 'createdAt']) &&
+                         incoming().keys().hasOnly(['queryId', 'senderUid', 'senderName', 'senderEmail', 'senderRole', 'body', 'attachmentName', 'attachmentUrl', 'attachmentStoragePath', 'attachmentFileType', 'attachmentMimeType', 'attachmentSizeBytes', 'createdAt']) &&
+                         incoming().queryId == queryId &&
+                         isValidQueryMessage(incoming()) &&
+                         (
+                           (isAdmin() && incoming().senderRole == 'ADMIN') ||
+                           (isActiveUser() && isQueryOwner(queryId) && incoming().senderRole == 'STUDENT')
+                         );
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(queryId) && isValidId(messageId);
+      }
+    }
+
+    match /loginLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(logId) &&
+                       incoming().keys().hasAll(['userId', 'userName', 'userEmail', 'loginStatus', 'deviceInfo', 'appVersion', 'loginAt']) &&
+                       incoming().keys().hasOnly(['userId', 'userName', 'userEmail', 'loginStatus', 'deviceInfo', 'appVersion', 'loginAt']) &&
+                       isValidLoginLog(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(logId);
+    }
+
+    match /blockingHistory/{auditId} {
+      allow get: if isAdmin() && isValidId(auditId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+                       isValidId(auditId) &&
+                       incoming().keys().hasAll(['targetUserId', 'targetEmail', 'targetName', 'action', 'previousStatus', 'newStatus', 'adminEmail', 'performedAt']) &&
+                       incoming().keys().hasOnly(['targetUserId', 'targetEmail', 'targetName', 'action', 'reason', 'previousStatus', 'newStatus', 'adminEmail', 'performedAt']) &&
+                       isValidBlockingAudit(incoming());
+      allow update, delete: if false;
+    }
+
+    match /appConfig/{configId} {
+      allow get: if isSignedIn() && configId == 'global';
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() &&
+                               configId == 'global' &&
+                               incoming().keys().hasAll(['latestVersion', 'minSupportedVersion', 'mandatoryUpdate', 'maintenanceMode', 'adMobEnabled', 'updatedAt']) &&
+                               incoming().keys().hasOnly(['latestVersion', 'minSupportedVersion', 'releaseDateLabel', 'updateTitle', 'updateDescription', 'releaseNotes', 'mandatoryUpdate', 'updateUrl', 'maintenanceMode', 'maintenanceMessage', 'maintenanceEta', 'adMobEnabled', 'adSenseEnabled', 'updatedBy', 'updatedAt']) &&
+                               isValidAppConfig(incoming());
+      allow delete: if false;
+    }
+
+    match /updateHistory/{historyId} {
+      allow get: if isAdmin() && isValidId(historyId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+                       isValidId(historyId) &&
+                       incoming().keys().hasAll(['versionNumber', 'minSupportedVersion', 'mandatory', 'publishedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['versionNumber', 'minSupportedVersion', 'releaseDateLabel', 'description', 'releaseNotes', 'mandatory', 'updateUrl', 'publishedBy', 'createdAt']) &&
+                       isValidUpdateHistory(incoming());
+      allow update, delete: if isAdmin() && isValidId(historyId);
+    }
+  }
+}

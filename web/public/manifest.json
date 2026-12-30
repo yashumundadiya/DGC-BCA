@@ -1,0 +1,17 @@
+{
+  "name": "DGC BCA",
+  "short_name": "DGC BCA",
+  "description": "Your BCA Study Materials, All in One Place — DGC Gurugram.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF9F6",
+  "theme_color": "#142642",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%23142642'/%3E%3Cpath d='M96 42L34 72l62 30 62-30-62-30z' fill='%23C49A3A'/%3E%3Cpath d='M54 88v36c0 16 19 28 42 28s42-12 42-28V88l-42 20-42-20z' fill='%23FAF9F6'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

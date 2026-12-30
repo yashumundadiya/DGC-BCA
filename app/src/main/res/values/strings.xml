@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">DGC BCA</string>
+    <string name="app_tagline">Your BCA Study Materials, All in One Place.</string>
+    <string name="developer_credit">Developed &amp; Managed by Yashu</string>
+    <string name="developer_mark">YASHU</string>
+    <string name="welcome_banner_message">Welcome to DGC BCA – Your learning library is ready.</string>
+    <string name="blocked_account_message">Your account has been restricted by the administrator. Please contact the application administrator for further assistance.</string>
+    <string name="mandatory_update_footer">Updating is required to continue using DGC BCA.</string>
+    <string name="maintenance_title">DGC BCA IS UNDER MAINTENANCE</string>
+    <string name="maintenance_subtitle">We\'re currently improving your learning experience. DGC BCA will be back shortly. Thank you for your patience.</string>
+    <string name="about_purpose">A centralized digital library for BCA students of DGC Gurugram to access previous-year papers, sample papers, syllabi, notes, practical files, and academic resources.</string>
+    <string name="about_disclaimer">This application is an independent educational resource created to help students access academic materials conveniently. It is not an official application of DGC Gurugram unless formally authorized.</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="notification_channel_name">New Study Materials</string>
+    <string name="notification_channel_desc">Alerts when new BCA papers, notes, or syllabi are published.</string>
+</resources>

@@ -1,0 +1,340 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated student or admin profile with server-enforced account status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "displayName": { "type": "string", "description": "Google account display name." },
+        "email": { "type": "string", "format": "email", "description": "Google account email address." },
+        "photoUrl": { "type": "string", "description": "Google profile picture URL." },
+        "role": { "type": "string", "enum": ["STUDENT", "ADMIN"] },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "BLOCKED", "SUSPENDED"] },
+        "statusReason": { "type": "string", "description": "Optional reason provided by admin for restriction." },
+        "downloadCount": { "type": "integer", "description": "Total number of downloads by this user." },
+        "appVersion": { "type": "string", "description": "Installed application version name." },
+        "deviceModel": { "type": "string", "description": "Device manufacturer and model." },
+        "lastLoginAt": { "type": "string", "format": "date-time", "description": "Server timestamp of latest login." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of account creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of latest update." }
+      },
+      "required": ["userId", "displayName", "email", "role", "accountStatus", "downloadCount", "appVersion", "lastLoginAt", "createdAt", "updatedAt"]
+    },
+    "ReadNotification": {
+      "title": "ReadNotification",
+      "description": "Per-user marker indicating a notification has been read.",
+      "type": "object",
+      "properties": {
+        "notifId": { "type": "string" },
+        "readAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notifId", "readAt"]
+    },
+    "StudyMaterial": {
+      "title": "StudyMaterial",
+      "description": "Academic document metadata for PDFs, images, and ZIP archives.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "fileName": { "type": "string" },
+        "description": { "type": "string" },
+        "fileType": { "type": "string", "enum": ["PDF", "JPG", "JPEG", "PNG", "WEBP", "ZIP", "DOC", "DOCX", "PPT", "PPTX"] },
+        "mimeType": { "type": "string" },
+        "semester": { "type": "integer" },
+        "subject": { "type": "string" },
+        "category": { "type": "string" },
+        "academicYear": { "type": "string" },
+        "folderId": { "type": "string" },
+        "fileSizeBytes": { "type": "integer", "description": "Up to 524288000 bytes (500 MB)." },
+        "storageMode": { "type": "string", "enum": ["FIRESTORE_CHUNKS", "FIREBASE_STORAGE", "EXTERNAL_URL"] },
+        "storagePath": { "type": "string", "description": "Firebase Storage object path for large resumable uploads." },
+        "chunkCount": { "type": "integer" },
+        "externalUrl": { "type": "string" },
+        "published": { "type": "boolean" },
+        "downloadCount": { "type": "integer" },
+        "uploadedBy": { "type": "string" },
+        "uploadDateLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "fileName", "fileType", "mimeType", "semester", "subject", "category", "fileSizeBytes", "storageMode", "chunkCount", "published", "downloadCount", "uploadedBy", "createdAt", "updatedAt"]
+    },
+    "UploadHistoryEntry": {
+      "title": "UploadHistoryEntry",
+      "description": "Tracks large resumable upload sessions and results in the admin dashboard.",
+      "type": "object",
+      "properties": {
+        "fileName": { "type": "string" },
+        "title": { "type": "string" },
+        "fileType": { "type": "string" },
+        "fileSizeBytes": { "type": "integer" },
+        "bytesUploaded": { "type": "integer" },
+        "semester": { "type": "integer" },
+        "subject": { "type": "string" },
+        "category": { "type": "string" },
+        "status": { "type": "string", "enum": ["COMPLETED", "FAILED", "CANCELLED", "PAUSED"] },
+        "storageMode": { "type": "string" },
+        "errorMessage": { "type": "string" },
+        "uploadedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fileName", "title", "fileType", "fileSizeBytes", "bytesUploaded", "semester", "subject", "category", "status", "storageMode", "uploadedBy", "createdAt"]
+    },
+    "MaterialChunk": {
+      "title": "MaterialChunk",
+      "description": "Ordered Base64 binary chunk belonging to a small fallback StudyMaterial document.",
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer" },
+        "dataBase64": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["index", "dataBase64", "createdAt"]
+    },
+    "StudyFolder": {
+      "title": "StudyFolder",
+      "description": "Folder organizing subjects and categories within a semester.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "semester": { "type": "integer" },
+        "category": { "type": "string" },
+        "subject": { "type": "string" },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "semester", "category", "createdAt", "updatedAt"]
+    },
+    "StudyCategory": {
+      "title": "StudyCategory",
+      "description": "Academic category available across semesters.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "sortOrder", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Official announcement or individual notification with optional targeting, scheduling, attachment, and read tracking.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "semester": { "type": "integer" },
+        "category": { "type": "string" },
+        "materialId": { "type": "string" },
+        "type": { "type": "string", "enum": ["CONTENT", "SYLLABUS", "UPDATE", "ANNOUNCEMENT", "EXAM", "IMPORTANT", "MAINTENANCE", "QUERY_REPLY"] },
+        "targetType": { "type": "string", "enum": ["ALL", "SEMESTERS", "USER"] },
+        "targetSemesters": { "type": "array", "items": { "type": "integer" } },
+        "targetUserId": { "type": "string" },
+        "targetUserEmail": { "type": "string" },
+        "queryId": { "type": "string" },
+        "isImportant": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "scheduledAt": { "type": "string", "format": "date-time" },
+        "publishedBy": { "type": "string" },
+        "attachmentName": { "type": "string" },
+        "attachmentUrl": { "type": "string" },
+        "attachmentStoragePath": { "type": "string" },
+        "attachmentFileType": { "type": "string" },
+        "attachmentMimeType": { "type": "string" },
+        "attachmentSizeBytes": { "type": "integer" },
+        "readCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "semester", "type", "createdAt"]
+    },
+    "StudentQuery": {
+      "title": "StudentQuery",
+      "description": "Private support/academic query submitted by a student to the developer.",
+      "type": "object",
+      "properties": {
+        "queryCode": { "type": "string" },
+        "studentUid": { "type": "string" },
+        "studentName": { "type": "string" },
+        "studentEmail": { "type": "string" },
+        "semester": { "type": "integer" },
+        "category": { "type": "string" },
+        "subject": { "type": "string" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["NEW", "IN_PROGRESS", "REPLIED", "RESOLVED"] },
+        "attachmentName": { "type": "string" },
+        "attachmentUrl": { "type": "string" },
+        "attachmentStoragePath": { "type": "string" },
+        "attachmentFileType": { "type": "string" },
+        "attachmentMimeType": { "type": "string" },
+        "attachmentSizeBytes": { "type": "integer" },
+        "replyCount": { "type": "integer" },
+        "lastReplyText": { "type": "string" },
+        "lastReplyBy": { "type": "string" },
+        "lastReplyAt": { "type": "string", "format": "date-time" },
+        "hasUnreadStudentReply": { "type": "boolean" },
+        "hasUnreadAdminMessage": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["queryCode", "studentUid", "studentName", "studentEmail", "semester", "category", "subject", "message", "status", "replyCount", "hasUnreadStudentReply", "hasUnreadAdminMessage", "createdAt", "updatedAt"]
+    },
+    "QueryMessage": {
+      "title": "QueryMessage",
+      "description": "Individual reply message within a private student query thread.",
+      "type": "object",
+      "properties": {
+        "queryId": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderEmail": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["STUDENT", "ADMIN"] },
+        "body": { "type": "string" },
+        "attachmentName": { "type": "string" },
+        "attachmentUrl": { "type": "string" },
+        "attachmentStoragePath": { "type": "string" },
+        "attachmentFileType": { "type": "string" },
+        "attachmentMimeType": { "type": "string" },
+        "attachmentSizeBytes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["queryId", "senderUid", "senderName", "senderEmail", "senderRole", "body", "createdAt"]
+    },
+    "LoginLog": {
+      "title": "LoginLog",
+      "description": "Audit log of student login attempts.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "loginStatus": { "type": "string", "enum": ["SUCCESS", "BLOCKED_ATTEMPT", "SUSPENDED_ATTEMPT"] },
+        "deviceInfo": { "type": "string" },
+        "appVersion": { "type": "string" },
+        "loginAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "userEmail", "loginStatus", "deviceInfo", "appVersion", "loginAt"]
+    },
+    "BlockingAudit": {
+      "title": "BlockingAudit",
+      "description": "Permanent administrative audit record of user block, suspend, and unblock actions.",
+      "type": "object",
+      "properties": {
+        "targetUserId": { "type": "string" },
+        "targetEmail": { "type": "string" },
+        "targetName": { "type": "string" },
+        "action": { "type": "string", "enum": ["BLOCK", "SUSPEND", "UNBLOCK"] },
+        "reason": { "type": "string" },
+        "previousStatus": { "type": "string", "enum": ["ACTIVE", "BLOCKED", "SUSPENDED"] },
+        "newStatus": { "type": "string", "enum": ["ACTIVE", "BLOCKED", "SUSPENDED"] },
+        "adminEmail": { "type": "string" },
+        "performedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetUserId", "targetEmail", "targetName", "action", "previousStatus", "newStatus", "adminEmail", "performedAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Centralized application version control, maintenance mode, and platform ad settings.",
+      "type": "object",
+      "properties": {
+        "latestVersion": { "type": "string" },
+        "minSupportedVersion": { "type": "string" },
+        "releaseDateLabel": { "type": "string" },
+        "updateTitle": { "type": "string" },
+        "updateDescription": { "type": "string" },
+        "releaseNotes": { "type": "string" },
+        "mandatoryUpdate": { "type": "boolean" },
+        "updateUrl": { "type": "string" },
+        "maintenanceMode": { "type": "boolean" },
+        "maintenanceMessage": { "type": "string" },
+        "maintenanceEta": { "type": "string" },
+        "adMobEnabled": { "type": "boolean" },
+        "adSenseEnabled": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["latestVersion", "minSupportedVersion", "mandatoryUpdate", "maintenanceMode", "adMobEnabled", "updatedAt"]
+    },
+    "UpdateHistoryEntry": {
+      "title": "UpdateHistoryEntry",
+      "description": "Historical log of published app releases.",
+      "type": "object",
+      "properties": {
+        "versionNumber": { "type": "string" },
+        "minSupportedVersion": { "type": "string" },
+        "releaseDateLabel": { "type": "string" },
+        "description": { "type": "string" },
+        "releaseNotes": { "type": "string" },
+        "mandatory": { "type": "boolean" },
+        "updateUrl": { "type": "string" },
+        "publishedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["versionNumber", "minSupportedVersion", "mandatory", "publishedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles and server-enforced account statuses."
+    },
+    "/users/{userId}/readNotifications/{notifId}": {
+      "schema": { "$ref": "#/entities/ReadNotification" },
+      "description": "Private read receipt markers for each student."
+    },
+    "/materials/{materialId}": {
+      "schema": { "$ref": "#/entities/StudyMaterial" },
+      "description": "Study material metadata synchronized live to website and Android."
+    },
+    "/materials/{materialId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/MaterialChunk" },
+      "description": "Ordered Base64 chunks storing small fallback files."
+    },
+    "/uploadHistory/{uploadId}": {
+      "schema": { "$ref": "#/entities/UploadHistoryEntry" },
+      "description": "Admin-only upload history and failure logs."
+    },
+    "/folders/{folderId}": {
+      "schema": { "$ref": "#/entities/StudyFolder" },
+      "description": "Subject and category folders inside each BCA semester."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/StudyCategory" },
+      "description": "Default and developer-created academic categories."
+    },
+    "/users/{userId}/personalNotifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Private individual notifications and query reply alerts isolated per student."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "In-app official broadcast feed published by the administrator."
+    },
+    "/studentQueries/{queryId}": {
+      "schema": { "$ref": "#/entities/StudentQuery" },
+      "description": "Private student academic and support queries isolated to owner and admin."
+    },
+    "/studentQueries/{queryId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/QueryMessage" },
+      "description": "Two-way conversation replies inside a private student query."
+    },
+    "/loginLogs/{logId}": {
+      "schema": { "$ref": "#/entities/LoginLog" },
+      "description": "Login activity records viewable only by the administrator."
+    },
+    "/blockingHistory/{auditId}": {
+      "schema": { "$ref": "#/entities/BlockingAudit" },
+      "description": "Immutable audit log of account block/suspend/unblock actions."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global version control, maintenance, and dual-platform ad configuration."
+    },
+    "/updateHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/UpdateHistoryEntry" },
+      "description": "Historical record of published application versions."
+    }
+  }
+}

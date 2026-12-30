@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DGC BCA — Your BCA Study Materials, All in One Place</title>
+  <meta name="description" content="DGC BCA — Official study library for BCA students of DGC Gurugram. Previous year papers, sample papers, syllabi, notes, and announcements." />
+  <meta name="theme-color" content="#142642" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Loading Screen -->
+  <div id="loading-view" class="center-screen">
+    <div style="text-align:center;">
+      <div class="spinner"></div>
+      <div class="muted small">Connecting to DGC BCA Library…</div>
+    </div>
+  </div>
+
+  <!-- Sign-In Gate -->
+  <div id="auth-view" class="center-screen hidden">
+    <div class="auth-card">
+      <div class="brand-mark">DB</div>
+      <h1>DGC BCA</h1>
+      <p class="small muted" style="margin:6px 0 0;">Your BCA Study Materials, All in One Place.</p>
+      <div class="gold-rule"></div>
+      <p class="small muted" style="margin-bottom:22px;">
+        Sign in with your Google account to access Semester 1–6 question papers, syllabi, notes, and updates for DGC Gurugram.
+      </p>
+      <button id="google-signin-btn" class="btn btn-primary btn-block" type="button">
+        Continue with Google
+      </button>
+      <p id="auth-error" class="small" style="color:var(--danger); margin-top:12px;"></p>
+      <p class="tiny muted" style="margin-top:20px;">Developed &amp; Managed by Yashu • Secure Google Access</p>
+    </div>
+  </div>
+
+  <!-- Lockout / Maintenance Screen -->
+  <div id="lockout-view" class="center-screen hidden">
+    <div class="auth-card">
+      <div class="brand-mark" id="lockout-icon">!</div>
+      <h2 id="lockout-title">Access Unavailable</h2>
+      <div class="gold-rule"></div>
+      <p id="lockout-message" class="small muted" style="margin-bottom:18px;"></p>
+      <p id="lockout-meta" class="tiny muted" style="margin-bottom:20px;"></p>
+      <button id="lockout-signout-btn" class="btn btn-outline btn-block" type="button">Sign Out</button>
+    </div>
+  </div>
+
+  <!-- Main Authenticated App -->
+  <div id="app-view" class="hidden">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="badge-logo">DB</div>
+        <div>
+          <div class="topbar-title">DGC BCA</div>
+          <div class="topbar-sub">DGC Gurugram • Study Library</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="admin-toggle-btn" class="icon-btn hidden" type="button">Admin</button>
+        <button id="theme-toggle-btn" class="icon-btn" type="button" aria-label="Toggle theme">Theme</button>
+        <button id="signout-btn" class="icon-btn" type="button">Sign Out</button>
+      </div>
+    </header>
+
+    <main class="shell">
+      <nav id="primary-nav" class="nav-tabs" aria-label="Primary navigation"></nav>
+      <div id="view-root"></div>
+      <footer class="footer">
+        DGC BCA • Developed &amp; Managed by Yashu • Synced with Android App
+      </footer>
+    </main>
+  </div>
+
+  <!-- Modal Root -->
+  <div id="modal-root" class="hidden"></div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

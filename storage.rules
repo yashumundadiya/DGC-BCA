@@ -1,0 +1,80 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Global default-deny safety net
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'yashumundadiya@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    // Note: Firebase Storage Security Rules cross-service firestore.get() only supports
+    // the (default) database, NOT named databases like ai-studio-android-dgcbca-*.
+    // Access to material/query metadata and download URLs is strictly enforced by
+    // firestore.rules (isActiveUser / isQueryOwner / isAdmin), while Storage enforces
+    // verified admin writes, authenticated reads, owner-isolated query paths, size caps,
+    // allowed MIME types, and filename/path-traversal checks.
+
+    function isAllowedAcademicContentType(contentType) {
+      return contentType in [
+        'application/pdf',
+        'image/jpeg',
+        'image/jpg',
+        'image/png',
+        'image/webp',
+        'application/zip',
+        'application/x-zip-compressed',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-powerpoint',
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+      ];
+    }
+
+    function isAllowedFileName(name) {
+      return name.matches('(?i).*\\.(pdf|jpg|jpeg|png|webp|zip|doc|docx|ppt|pptx)$') &&
+             !name.matches('.*\\.\\..*');
+    }
+
+    // Study materials path: supports materials/sem_{n}/{category}/{id}_{fileName}
+    match /materials/{path=**} {
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin() &&
+                               request.resource.size > 0 &&
+                               request.resource.size <= 524288000 &&
+                               isAllowedAcademicContentType(request.resource.contentType);
+      allow delete: if isAdmin();
+    }
+
+    // Official announcement/notification attachments (admin writes, signed-in students read)
+    match /notifications/{notifId}/{fileName} {
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin() &&
+                               request.resource.size > 0 &&
+                               request.resource.size <= 524288000 &&
+                               isAllowedAcademicContentType(request.resource.contentType) &&
+                               isAllowedFileName(fileName);
+      allow delete: if isAdmin();
+    }
+
+    // Private student query attachments (isolated to owner + admin, max 25 MB)
+    match /queries/{ownerUid}/{queryId}/{fileName} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == ownerUid);
+      allow create, update: if (isAdmin() || (isSignedIn() && request.auth.uid == ownerUid)) &&
+                               request.resource.size > 0 &&
+                               request.resource.size <= 26214400 &&
+                               isAllowedAcademicContentType(request.resource.contentType) &&
+                               isAllowedFileName(fileName);
+      allow delete: if isAdmin();
+    }
+  }
+}

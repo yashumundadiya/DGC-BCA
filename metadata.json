@@ -1,0 +1,6 @@
+{
+  "name": "DGC BCA",
+  "description": "Your BCA study materials, previous-year papers, sample papers, syllabi, and notes all in one place. Developed & Managed by Yashu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
